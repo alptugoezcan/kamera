@@ -12,6 +12,7 @@ html,body{height:100%}
 body{margin:0;background:#111413;color:#f3f5f2;font:17px/1.5 system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh}
 button,input,select,textarea{font:inherit;color:inherit}
 button{min-height:46px;border:0;border-radius:10px;padding:0 16px;background:#2b312e;cursor:pointer}
+button:disabled{opacity:.45}
 button.main{background:#ffd23f;color:#17160c;font-weight:650}
 button[aria-pressed=true]{background:#f3f5f2;color:#111413}
 :focus-visible{outline:3px solid #6fc3ff;outline-offset:2px}
@@ -46,7 +47,7 @@ legend{font-weight:650;padding:0 6px}
 <body>
 <div id="cam">
   <video id="video" playsinline muted autoplay></video>
-  <div id="top"><button id="flip">Kamerayı çevir</button><button id="open">Ayarlar</button></div>
+  <div id="top"><button id="power">Kamerayı kapat</button><button id="flip">Çevir</button><button id="open">Ayarlar</button></div>
   <div id="status" role="status">Kamera açılıyor…</div>
 </div>
 <div id="bar"><button id="auto" aria-pressed="false">Otomatik: kapalı</button><button id="ask" class="main">Şimdi sor</button></div>
@@ -162,18 +163,25 @@ async function stream(p,img,q,out){
 }
 
 /* Kamera */
-const video=$('video');let cam=null,starting=false;
+const video=$('video');let cam=null,starting=false,off=false;
 async function start(){
-  if(starting)return;starting=true;
+  if(starting||off)return;starting=true;
   try{
     if(!navigator.mediaDevices)throw Error('Kamera için sayfayı https adresinden aç.');
     if(cam)cam.getTracks().forEach(t=>t.stop());
     cam=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:cfg.facing,width:{ideal:1920},height:{ideal:1080}}});
+    if(off){stopCam();starting=false;return}
     video.srcObject=cam;await video.play();status('Hazır');
-  }catch(e){status(e.name==='NotAllowedError'?'Kamera izni verilmedi. Tarayıcı ayarından izin ver.':e.name==='NotFoundError'?'Kamera bulunamadı.':e.message)}
+  }catch(e){if(!off)status(e.name==='NotAllowedError'?'Kamera izni verilmedi. Tarayıcı ayarından izin ver.':e.name==='NotFoundError'?'Kamera bulunamadı.':e.message)}
   starting=false;
 }
-$('flip').onclick=()=>{cfg.facing=cfg.facing==='environment'?'user':'environment';saveCfg();start()};
+function stopCam(){if(cam)cam.getTracks().forEach(t=>t.stop());cam=null;video.srcObject=null}
+function setPower(on){
+  off=!on;$('power').textContent=on?'Kamerayı kapat':'Kamerayı aç';$('ask').disabled=off||busy;$('auto').disabled=off;
+  if(on){status('Kamera açılıyor…');start()}else{setAuto(false);stopCam();status('Kamera kapalı')}
+}
+$('power').onclick=()=>setPower(off);
+$('flip').onclick=()=>{cfg.facing=cfg.facing==='environment'?'user':'environment';saveCfg();if(off)setPower(true);else start()};
 function frame(){
   const s=Math.min(1,1280/Math.max(video.videoWidth,video.videoHeight)),c=document.createElement('canvas');
   c.width=video.videoWidth*s;c.height=video.videoHeight*s;c.getContext('2d').drawImage(video,0,0,c.width,c.height);
@@ -187,7 +195,7 @@ const diff=(a,b)=>a.reduce((s,v,i)=>s+Math.abs(v-b[i]),0)/a.length;
 /* Soru */
 let busy=false,auto=false,sent=null,prev=null,last=0;
 async function ask(isAuto){
-  if(busy)return;
+  if(busy||off)return;
   if(!video.videoWidth){status('Kamera hazır değil');if(!isAuto)start();return}
   const ps=(cfg.who==='all'?Object.keys(P):[cfg.who]).filter(p=>cfg.keys[p]);
   if(!ps.length){setAuto(false);status('Önce API anahtarını gir');openDlg();return}
@@ -207,9 +215,9 @@ async function ask(isAuto){
   const A=$('answers');if(!A.dataset.on){A.replaceChildren();A.dataset.on=1}
   A.prepend(box);A.scrollTop=0;while(A.children.length>30)A.lastChild.remove();
   const ok=await Promise.all(jobs.map(j=>j()));
-  busy=false;$('ask').disabled=false;
+  busy=false;$('ask').disabled=off;
   if(!ok.some(Boolean)&&auto){setAuto(false);status('Hata oldu, otomatik mod durdu')}
-  else status(`Bugün ${used()}/${cfg.limit} istek`);
+  else if(!off)status(`Bugün ${used()}/${cfg.limit} istek`);
 }
 let lock=null;
 const wake=async()=>{try{if(auto&&navigator.wakeLock)lock=await navigator.wakeLock.request('screen')}catch{}};
@@ -221,7 +229,7 @@ setInterval(()=>{
   const now=print(),steady=prev&&diff(now,prev)<6;prev=now;
   if(steady&&(!sent||diff(now,sent)>12)&&Date.now()-last>=cfg.gap*1000)ask(true);
 },500);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){wake();if(!cam||cam.getTracks().some(t=>t.readyState==='ended'))start()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){wake();if(off)return;if(!cam||cam.getTracks().some(t=>t.readyState==='ended'))start()}});
 start();
 if(!Object.values(cfg.keys).some(Boolean))openDlg();
 }
