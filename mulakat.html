@@ -107,7 +107,7 @@ function wsOpen(){
   if(ws||wsBad>=2||!stream)return;
   let w;try{w=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent($('key').value.trim()))}catch{wsBad=9;return}
   ws=w;wsOk=false;w.binaryType='arraybuffer';
-  w.onopen=()=>w.send(JSON.stringify({setup:{model:'models/'+LIVE,generationConfig:{responseModalities:['TEXT']},inputAudioTranscription:{languageCodes:[]}}}));
+  w.onopen=()=>w.send(JSON.stringify({setup:{model:'models/'+LIVE,generationConfig:{responseModalities:['TEXT']},inputAudioTranscription:{languageCodes:wsBad?[]:['tr-TR','en-US']}}}));
   w.onmessage=e=>{
     let j;try{j=JSON.parse(typeof e.data==='string'?e.data:new TextDecoder().decode(e.data))}catch{return}
     if(j.setupComplete){wsOk=true;wsBad=0;wait.forEach(x=>w.send(x));wait=[];return}
@@ -268,6 +268,7 @@ SEN: duyduğun söz
 CEVAP: adayın örnek cevabı
 Konuşmacı her değiştiğinde yeni satır aç; konuşmayan kişiye satır yazma. Sözlerin tamamını konuşulan dilde yaz, özetleme.
 Kişi ayırma: ${c.src==='tab'?'Bu kayıtta yalnızca DİĞER konuşur.':voice?'İlk ses SEN kişisinin ses örneğidir, yalnızca sesi tanımak için kullan, içeriğini yazma. Yeni kayıtta bu sese benzeyen SEN, farklı olan DİĞER.':'Ses farkına ve içeriğe bak: soran DİĞER, aday olarak cevaplayan SEN.'}
+Dil: Konuşma yalnızca Türkçe veya İngilizcedir, başka dil arama. Ses başka bir dile benziyorsa bile bu ikisinden en uygun olanıyla yaz. Türkçe cümlede geçen İngilizce terimleri İngilizce yazımıyla bırak, konuşmayı çevirme.
 Düzeltme: Ses karışık, boğuk veya yarımsa kelimeyi sesine, cümlenin anlamına, pozisyona ve önceki konuşmaya en uygun olanla düzelt. "Iıı", tekrar ve kekelemeleri at. Tahmin ettiğin kelimenin hemen ardına (?) koy. Hiç duyulmamış bir cümle uydurma. Cevabı düzeltilmiş cümleye göre ver.
 Yalnızca DİĞER kişisinin sorusunu veya isteğini cevapla. Böyle bir şey yoksa CEVAP: YOK yaz, açıklama ekleme. Anlaşılır hiçbir konuşma yoksa tüm cevabın yalnızca YOK olsun. Konuşma önceki sorunun devamıysa ikisini birlikte değerlendir.
 Cevap: birinci tekil şahıs, doğal konuşma dili, 2-4 kısa cümle, önce ana fikir. Düz metin, Markdown yok. Dil: ${c.lang}.
